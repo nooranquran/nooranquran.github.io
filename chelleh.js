@@ -324,13 +324,22 @@ ${''}.cr{--bg:#fbf6ea;--card:#fffdf7;--text:#1f1a14;--tr:#4b4036;--muted:#7a6d60
   window.chlMine = () => mine; // برای «تنظیم اعلان‌ها» (reminders.js): نام هر چله کنار کلید اعلانش
   let readerOnClose = null; // کاری که پس از بستن متن انجام می‌شود (مثلاً باز شدن دوباره فهرست مفاتیح)
   window.chlRead = (key, onClose) => { readerOnClose = onClose || null; return openReader(key, null); }; // برای بخش «ادعیه» (ibadat.js): متن، ترجمه و صوت دعا
+  // «امروز» در هر بار تازه‌سازی از نو گرفته می‌شود: اگر سرور در دسترس نبود، تاریخ خود گوشی (با اذان صبح) به کار می‌رود،
+  // نه «امروزِ» دفعه قبل؛ وگرنه برنامه‌ای که از دیروز باز مانده، دیروز را امروز نشان می‌دهد و دکمه «امروز خواندم» دیده نمی‌شود.
+  let clientDay = null;
   async function refresh() {
     offline = false;
+    const c = clientDay = isoIran();
     await Promise.all([loadTypes(), loadMine()]);
-    today = today || isoIran();
+    if (!today || (offline && c > today)) today = c;
     ready = true;
     renderPanel(); window.siteMenu?.refresh();
     updateDot();
+    // اگر متن چله باز است، پایان متن هم با روز تازه دوباره ساخته می‌شود.
+    if (reader?.classList.contains('show') && current?.member) {
+      current.member = mine.find(x => x.code === current.member.code) || current.member;
+      const top = reader.scrollTop; renderReader(); reader.scrollTop = top;
+    }
     if (!offline && pending().length) flushMarks();
   }
   // نفر رزروی که جای کسی را گرفته، تا پیام را ندیده نقطه منو روشن می‌ماند.
@@ -1044,6 +1053,8 @@ ${s !== 'end' ? `<div class="chl-small"><span class="hint">کد چله: <b dir="
     }
     if (b.dataset.done) {
       b.disabled = true;
+      // روز (با اذان صبح) عوض شده ولی صفحه هنوز روز قبل را نشان می‌دهد: اول روز تازه گرفته می‌شود.
+      if (isoIran() !== clientDay) { await refresh(); return; }
       try { current.member = await mark(current.member.code, today, true) || current.member; const top = reader.scrollTop; renderReader(); reader.scrollTop = top; }
       catch (err) { const m = reader.querySelector('#crMsg'); m.className = 'chl-msg chl-bad'; m.textContent = err.message; b.disabled = false; }
     }
@@ -1438,7 +1449,7 @@ ${r.status === 'open' ? `<div class="row" style="margin-top:8px"><input id="chlA
   // با اینترنتی که به سرور نمی‌رسد، دیگر تا ۳۰ ثانیه روی «در حال دریافت…» نمی‌ماند.
   // اگر روی گوشی چیزی نیست و سرور تا ۴ ثانیه جواب نداد، نسخه ثابت سایت (chelleh/live.json) نشان داده می‌شود.
   {
-    const show = t => { const list = codes.all(); types = t; mine = read('chlMineCache', []).filter(m => list.includes(m.code)); applyPending(); today = isoIran(); ready = true; renderPanel(); window.siteMenu?.refresh(); updateDot(); };
+    const show = t => { const list = codes.all(); types = t; mine = read('chlMineCache', []).filter(m => list.includes(m.code)); applyPending(); today = isoIran(); clientDay = today; ready = true; renderPanel(); window.siteMenu?.refresh(); updateDot(); };
     const t = read('chlTypesCache', []);
     if (Array.isArray(t) && t.length) show(t);
     else setTimeout(async () => { if (ready || typesFresh) return; const s = await savedTypes(); if (ready || typesFresh || !s.types.length) return; if (s.hezb) hezbRounds = s.hezb; show(s.types); }, 4000);
@@ -1463,6 +1474,6 @@ ${r.status === 'open' ? `<div class="row" style="margin-top:8px"><input id="chlA
   let lastShow = Date.now();
   window.addEventListener('online', () => { if (offline) refresh(); else flushMarks(); });
   setInterval(() => { if (!offline && !document.hidden) flushMarks(); }, 120000);
-  setInterval(() => { if (offline && !document.hidden) refresh(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (offline || Date.now() - lastShow > 5 * 60000)) refresh(); if (document.visibilityState === 'hidden') lastShow = Date.now(); });
+  setInterval(() => { if ((offline || isoIran() !== clientDay) && !document.hidden) refresh(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (offline || isoIran() !== clientDay || Date.now() - lastShow > 5 * 60000)) refresh(); if (document.visibilityState === 'hidden') lastShow = Date.now(); });
 })();
