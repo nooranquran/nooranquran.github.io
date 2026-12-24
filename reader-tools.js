@@ -18,6 +18,13 @@
   const openQr = () => document.querySelector('.qr.show');
 
   const css = `
+.rt-ask{position:fixed;inset:0;z-index:85;display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + env(safe-area-inset-top)) 16px 0;background:#0006}
+.rt-ask-box{width:100%;max-width:360px;background:#fffdf7;color:#1f1a14;border:2px solid #c79a45;border-radius:16px;padding:14px 16px 10px;box-shadow:0 10px 30px #0006;text-align:center;font:500 16px Vazirmatn,Tahoma,sans-serif;text-shadow:none}
+.rt-ask-box p{margin:0 0 12px;font-weight:700;font-size:17px}
+.rt-ask-btns{display:flex;gap:8px}.rt-ask-btns button{flex:1;min-height:46px;border-radius:12px;font:700 16px Vazirmatn,Tahoma,sans-serif;border:1px solid #c79a45;background:#fff;color:#0b6b50}
+.rt-ask-btns .rt-ask-yes{background:#0b6b50;border-color:#0b6b50;color:#fff}
+.rt-ask-never{margin-top:8px;height:auto;padding:4px;border:0;background:none;color:#7a6d60;text-decoration:underline;font:500 14px Vazirmatn,Tahoma,sans-serif}
+[data-theme=dark] .rt-ask-box{background:#221c16;color:#f3eadb}[data-theme=dark] .rt-ask-btns button{background:#2c241c;color:#e9d9b4}[data-theme=dark] .rt-ask-btns .rt-ask-yes{background:#0b6b50;color:#fff}
 .rt-b{font-size:20px!important}
 .rt-b[aria-pressed=true]{color:#ffe2a8!important}
 .rt-auto-b[aria-pressed=true]{background:#ffffff2e!important;border-radius:10px}
@@ -349,4 +356,34 @@
     if (e.key === '-' || e.key === '_') return size('smaller');
     if ((e.key === 'a' || e.key === 'A' || e.key === 'ش') && cr && on('autoscroll')) { e.preventDefault(); auto?.cr === cr ? autoStop() : autoStart(cr); }
   });
+  // ---------- پرسیدن پیش از بستن (closeask) ----------
+  // ✕ قرآن‌خوان، خواننده دعا و کتاب با یک لمس اشتباه متن را نبندد. فقط خود دکمه ✕ می‌پرسد؛ دکمه برگشت گوشی و Esc مثل قبل فوراً می‌بندند،
+  // پس هیچ‌وقت راه بیرون رفتن بسته نمی‌شود. «دیگر نپرس» همان امکان را در «نمایش امکانات» خاموش می‌کند.
+  const CLOSE_SEL = '.cr.show .cr-bar [data-x="close"], .qr.show .qr-bar [data-a="close"]';
+  let ask = null;
+  function dropAsk() { if (!ask) return; ask.el.remove(); removeEventListener('popstate', dropAsk); ask = null; }
+  function showAsk(btn) {
+    dropAsk();
+    const el = document.createElement('div'); el.className = 'rt-ask'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'بستن متن');
+    el.innerHTML = '<div class="rt-ask-box"><p>از این متن بیرون می‌روید؟</p><div class="rt-ask-btns"><button type="button" class="rt-ask-yes">بله، بستن</button><button type="button" class="rt-ask-no">ادامه خواندن</button></div><button type="button" class="rt-ask-never">دیگر نپرس</button></div>';
+    document.body.appendChild(el);
+    ask = { el, btn };
+    addEventListener('popstate', dropAsk); // اگر متن با دکمه برگشت بسته شد، پرسش هم برود
+    el.addEventListener('click', e => {
+      const yes = e.target.closest('.rt-ask-yes'), never = e.target.closest('.rt-ask-never');
+      if (!yes && !never && e.target.closest('.rt-ask-box') && !e.target.closest('.rt-ask-no')) return;
+      const b = ask?.btn; dropAsk();
+      if (never) { window.features?.setHidden('closeask', true); toast('دیگر پرسیده نمی‌شود. در «☰ › تنظیمات › نمایش امکانات» برمی‌گردد.'); }
+      if ((yes || never) && b?.isConnected) { b.dataset.rtSure = '1'; try { b.click(); } finally { delete b.dataset.rtSure; } }
+      else b?.focus?.();
+    });
+    el.querySelector('.rt-ask-no').focus();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.(CLOSE_SEL);
+    if (!b || b.dataset.rtSure || !on('closeask')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    showAsk(b);
+  }, true);
+  document.addEventListener('keydown', e => { if (ask && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); dropAsk(); } }, true);
 })();
